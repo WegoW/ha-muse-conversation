@@ -16,6 +16,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
 from .muse_client import MuseAPIError, MuseClient
+from .tts_clean import sanitize_for_speech
 
 
 async def async_setup_entry(
@@ -73,7 +74,7 @@ class MuseConversationEntity(conversation.ConversationEntity):
             AssistantContent(agent_id=user_input.agent_id, content=reply)
         )
         response = intent.IntentResponse(language=user_input.language)
-        response.async_set_speech(reply)
+        response.async_set_speech(sanitize_for_speech(reply))
         return ConversationResult(
             response=response,
             conversation_id=chat_log.conversation_id,
