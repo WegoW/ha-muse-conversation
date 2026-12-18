@@ -186,6 +186,86 @@ data:
   message: "The door is open."
 ```
 
+## How replies are cleaned for speech
+
+Muse writes for a chat window, not for a speaker. Its replies contain Markdown,
+unit symbols such as `°C`, and occasionally a trailing placeholder such as
+`[[hatch_widget:widget-…]]` that the Muse app uses for its own widgets. Assist
+would read all of that literally, so the integration keeps the raw reply in the
+chat log and gives a cleaned copy to the TTS stage only:
+
+```text
+Muse reply ──► chat log (unchanged)
+           └─► sanitize_for_speech() ──► Assist speech
+```
+
+`sanitize_for_speech()` lives in
+[`custom_components/muse_conversation/tts_clean.py`](custom_components/muse_conversation/tts_clean.py)
+and runs these steps in order:
+
+1. **Placeholders are removed.** Double square brackets (`[[hatch_widget:…]]`)
+   and double curly braces (`{{…}}`) disappear completely.
+2. **Markdown becomes plain text.** Images are dropped; links keep only their
+   label (`[Bericht](https://…)` becomes `Bericht`); code fences, heading
+   marks, block quotes, horizontal rules, table separator rows and simple HTML
+   tags are removed; bullet and numbered list markers are removed; outer table
+   pipes are stripped and inner pipes become commas; leftover `*`, `_` and
+   backticks are removed.
+3. **Numbers are read naturally.** Thousands dots disappear (`1.200` becomes
+   `1200`); the decimal comma stays (`7,6`).
+4. **Units and abbreviations are spelled out.** The module ships German
+   spellings:
+
+   | Written | Spoken |
+   | --- | --- |
+   | `°C`, `°F` | Grad Celsius, Grad Fahrenheit |
+   | `%` | Prozent |
+   | `km/h` | Kilometer pro Stunde |
+   | `m/s` | Meter pro Sekunde |
+   | `mm`, `cm`, `km` | Millimeter, Zentimeter, Kilometer |
+   | `m²`, `m³` | Quadratmeter, Kubikmeter |
+   | `°` | Grad |
+   | `€` | Euro |
+   | `z. B.`, `z. T.` | zum Beispiel, zum Teil |
+   | `d. h.`, `u. a.` | das heißt, unter anderem |
+   | `ca.`, `bzw.`, `ggf.` | circa, beziehungsweise, gegebenenfalls |
+   | `usw.`, `Nr.` | und so weiter, Nummer |
+
+5. **Lines become sentences.** Each non-empty line is treated as a sentence: a
+   trailing comma, semicolon or colon becomes a period, and a line without
+   final punctuation gets one. The lines are then joined with spaces.
+6. **Whitespace is tidied.** Repeated spaces and line breaks collapse, and
+   stray spaces before punctuation or inside parentheses are removed.
+7. **Final fallback.** If nothing speakable is left, for example because a
+   reply only carried a widget placeholder, the spoken text is the German
+   sentence “Dazu habe ich gerade leider nichts zu sagen.” An empty reply
+   stays empty.
+
+A before-and-after example:
+
+```text
+Hier ist es aktuell neblig bei **5 °C**. Nachmittags wird es bis **7 °C** warm.
+
+- **Small Prophets** läuft heute.
+- Regen: 30 % bei 12 km/h, z. B. abends.
+
+[[hatch_widget:widget-13fe32a4-dc94-4d57-a4c4-f6775d09969c]]
+```
+
+is spoken as:
+
+```text
+Hier ist es aktuell neblig bei 5 Grad Celsius. Nachmittags wird es bis 7 Grad Celsius warm. Small Prophets läuft heute. Regen: 30 Prozent bei 12 Kilometer pro Stunde, zum Beispiel abends.
+```
+
+Only the Assist speech stage sees this text. The chat log keeps the raw reply,
+notifications are untouched, and other conversation agents are not affected.
+The German spellings are two small tables (`_SYMBOL_RULES` and
+`_ABBREVIATION_RULES`) near the top of the module, easy to extend. Replies in
+other languages still get the placeholder, Markdown, number and whitespace
+cleanup. The module is plain Python without Home Assistant imports and is
+covered by `tests/test_tts_clean.py`.
+
 ## Limitations
 
 - **One voice request at a time.** A second request receives a busy error.
