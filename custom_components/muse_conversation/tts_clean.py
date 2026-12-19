@@ -47,6 +47,14 @@ _HTML_TAG_RE = re.compile(
 _EMPHASIS_RE = re.compile(r"[*_`]+")
 _THOUSANDS_RE = re.compile(r"(?<=\d)\.(?=\d{3}(?!\d))")
 
+# Emotion/direction tags Muse puts in front of a sentence, e.g. [lustig] or
+# [traurig]. They must reach TTS verbatim, so they are parked behind
+# private-use placeholders while the rest of the text is cleaned.
+_SINGLE_BRACKET_RE = re.compile(r"\[[^\[\]\n]{1,60}\]")
+_TAG_TEMPLATE = "\ue000{}\ue001"
+_TAG_SENTINEL_RE = re.compile("\ue000(\\d+)\ue001")
+_TAG_ONLY_LINE_RE = re.compile(r"(?:\ue000\d+\ue001\s*)+")
+
 # Symbols a German voice would otherwise read in English or skip.
 _SYMBOL_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(\d)\s*°\s*C\b"), r"\1 Grad Celsius"),
@@ -80,6 +88,22 @@ _ABBREVIATION_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\busw\."), "und so weiter"),
     (re.compile(r"\bNr\.\s?"), "Nummer "),
 )
+
+
+def _protect_tags(text: str) -> tuple[str, list[str]]:
+    """Park single-bracket tags like [lustig] behind private-use placeholders."""
+    tags: list[str] = []
+
+    def _park(match: re.Match[str]) -> str:
+        tags.append(match.group(0))
+        return _TAG_TEMPLATE.format(len(tags) - 1)
+
+    return _SINGLE_BRACKET_RE.sub(_park, text), tags
+
+
+def _restore_tags(text: str, tags: list[str]) -> str:
+    """Put the parked tags back exactly as they were written."""
+    return _TAG_SENTINEL_RE.sub(lambda match: tags[int(match.group(1))], text)
 
 
 def _line_to_sentence(line: str) -> str:
@@ -127,23 +151,38 @@ def sanitize_for_speech(text: str) -> str:
     work = work.replace("|", ", ")
     work = _EMPHASIS_RE.sub("", work)
 
-    # 3. Drop thousands separators (1.000 -> 1000); keep the decimal comma.
+    # 3. Park single-bracket tags ([lustig], [traurig]) so they stay verbatim.
+    work, tags = _protect_tags(work)
+
+    # 4. Drop thousands separators (1.000 -> 1000); keep the decimal comma.
     work = _THOUSANDS_RE.sub("", work)
 
-    # 4. Spell out units and abbreviations.
+    # 5. Spell out units and abbreviations.
     for regex, replacement in _SYMBOL_RULES:
         work = regex.sub(replacement, work)
     for regex, replacement in _ABBREVIATION_RULES:
         work = regex.sub(replacement, work)
 
-    # 5. Join lines as sentences.
-    lines = [_line_to_sentence(line) for line in work.split("\n")]
-    work = " ".join(line for line in lines if line)
+    # 6. Join lines as sentences. A line that only carries one or more tags
+    #    stays as it is and gets no closing period.
+    parts: list[str] = []
+    for line in work.split("\n"):
+        line = line.strip()
+        if not line:
+            continue
+        if _TAG_ONLY_LINE_RE.fullmatch(line):
+            parts.append(line)
+        else:
+            parts.append(_line_to_sentence(line))
+    work = " ".join(parts)
 
-    # 6. Collapse whitespace and punctuation spacing.
+    # 7. Collapse whitespace and punctuation spacing.
     work = re.sub(r"\s+", " ", work).strip()
     work = re.sub(r"\s+([,.;:!?])", r"\1", work)
     work = re.sub(r"\(\s+", "(", work)
     work = re.sub(r"\s+\)", ")", work)
+
+    # 8. Put the tags back, then fall back if nothing speakable is left.
+    work = _restore_tags(work, tags)
 
     return work or FALLBACK_SPEECH

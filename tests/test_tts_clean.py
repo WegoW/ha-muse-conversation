@@ -41,6 +41,20 @@ from custom_components.muse_conversation.tts_clean import (
             FALLBACK_SPEECH,
         ),
         ("Erledigt [[hatch_widget:widget-1]] mit Gruß.", "Erledigt mit Gruß."),
+        (
+            "[lustig]Hallo ich bin Sandy. [traurig] Das ist aber Schade.",
+            "[lustig]Hallo ich bin Sandy. [traurig] Das ist aber Schade.",
+        ),
+        (
+            "[lustig]\nHallo ich bin Sandy.\n\n[traurig]\nDas ist aber Schade.",
+            "[lustig] Hallo ich bin Sandy. [traurig] Das ist aber Schade.",
+        ),
+        ("[lustig] Hallo [traurig] Tschüss.", "[lustig] Hallo [traurig] Tschüss."),
+        ("[lustig]", "[lustig]"),
+        (
+            "**Hallo** [lustig] Welt [[hatch_widget:widget-1]]",
+            "Hallo [lustig] Welt.",
+        ),
         ("Alles gut, bis morgen.", "Alles gut, bis morgen."),
     ],
 )
@@ -56,7 +70,7 @@ def test_sanitize_for_speech_is_idempotent():
 
 async def test_speech_is_cleaned_but_chat_log_keeps_raw_reply(tmp_path):
     hass = HomeAssistant(str(tmp_path))
-    raw = "Es sind **5 °C** und 80 % Regen. [[hatch_widget:widget-1]]"
+    raw = "[lustig] Es sind **5 °C** und 80 % Regen. [[hatch_widget:widget-1]]"
     client = SimpleNamespace(async_send_message=AsyncMock(return_value=raw))
     entity = MuseConversationEntity(SimpleNamespace(entry_id="config-1"), client)
     chat_log = ChatLog(hass, "ha:1")
@@ -69,6 +83,6 @@ async def test_speech_is_cleaned_but_chat_log_keeps_raw_reply(tmp_path):
     result = await entity._async_handle_message(user, chat_log)
     assert (
         result.response.as_dict()["speech"]["plain"]["speech"]
-        == "Es sind 5 Grad Celsius und 80 Prozent Regen."
+        == "[lustig] Es sind 5 Grad Celsius und 80 Prozent Regen."
     )
     assert chat_log.content[-1].content == raw

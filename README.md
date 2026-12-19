@@ -203,8 +203,11 @@ Muse reply ──► chat log (unchanged)
 [`custom_components/muse_conversation/tts_clean.py`](custom_components/muse_conversation/tts_clean.py)
 and runs these steps in order:
 
-1. **Placeholders are removed.** Double square brackets (`[[hatch_widget:…]]`)
-   and double curly braces (`{{…}}`) disappear completely.
+1. **Placeholders are removed, emotion tags are kept.** Double square brackets
+   (`[[hatch_widget:…]]`) and double curly braces (`{{…}}`) disappear
+   completely. Short single-bracket tags such as `[lustig]` or `[traurig]`,
+   which Muse uses to steer the TTS voice, are set aside and put back verbatim
+   afterwards.
 2. **Markdown becomes plain text.** Images are dropped; links keep only their
    label (`[Bericht](https://…)` becomes `Bericht`); code fences, heading
    marks, block quotes, horizontal rules, table separator rows and simple HTML
@@ -233,7 +236,8 @@ and runs these steps in order:
 
 5. **Lines become sentences.** Each non-empty line is treated as a sentence: a
    trailing comma, semicolon or colon becomes a period, and a line without
-   final punctuation gets one. The lines are then joined with spaces.
+   final punctuation gets one. A line that only carries one or more tags is
+   left without a closing period. The lines are then joined with spaces.
 6. **Whitespace is tidied.** Repeated spaces and line breaks collapse, and
    stray spaces before punctuation or inside parentheses are removed.
 7. **Final fallback.** If nothing speakable is left, for example because a
@@ -244,7 +248,7 @@ and runs these steps in order:
 A before-and-after example:
 
 ```text
-Hier ist es aktuell neblig bei **5 °C**. Nachmittags wird es bis **7 °C** warm.
+[lustig] Hier ist es aktuell neblig bei **5 °C**. Nachmittags wird es bis **7 °C** warm.
 
 - **Small Prophets** läuft heute.
 - Regen: 30 % bei 12 km/h, z. B. abends.
@@ -255,7 +259,7 @@ Hier ist es aktuell neblig bei **5 °C**. Nachmittags wird es bis **7 °C** warm
 is spoken as:
 
 ```text
-Hier ist es aktuell neblig bei 5 Grad Celsius. Nachmittags wird es bis 7 Grad Celsius warm. Small Prophets läuft heute. Regen: 30 Prozent bei 12 Kilometer pro Stunde, zum Beispiel abends.
+[lustig] Hier ist es aktuell neblig bei 5 Grad Celsius. Nachmittags wird es bis 7 Grad Celsius warm. Small Prophets läuft heute. Regen: 30 Prozent bei 12 Kilometer pro Stunde, zum Beispiel abends.
 ```
 
 Only the Assist speech stage sees this text. The chat log keeps the raw reply,
